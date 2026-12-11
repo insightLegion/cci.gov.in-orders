@@ -239,6 +239,8 @@ def merge(records, months_done, root=DATA):
 
 def months_to_read(args, root=DATA):
     """The months given, else every month not read in full yet (newest first) and the last two again (new orders)."""
+    if bad := [a for a in args if a not in MONTHS]:
+        sys.exit(f"not a month from {MONTHS[0]} to {MONTHS[-1]} (YYYY-MM): {' '.join(bad)}")
     done = root / "months-done.txt"
     have = set(done.read_text().split()) if done.exists() else set()
     return args or [m for m in reversed(MONTHS) if m not in have or m in MONTHS[-2:]]
