@@ -232,3 +232,8 @@ def test_mirror_plans_only_new_pdfs_by_year():
     assert all_ and all(t.startswith("pdfs-2025") and n == u.rsplit("/", 1)[-1] for t, n, u, _ in all_)
     assert len({n for _, n, _, _ in all_}) == len(all_)
     assert mirror_pdfs.plan(rows, {all_[0][1]}) == all_[1:]
+
+
+def test_two_columns_role_and_date_on_one_line():          # page 1 of order 290 (2012), as pypdf reads it
+    t = "{Case No. 16/20101\nInformant: \t Date of Order: 3rd  July, 2012\nPrints India \t Through Mr A N Haksar,\nMr Ramji Srinivsan,\nOpposite Parties:\n1. Indian Association for the\n"
+    assert crawl.parties(t)[0] == {"role": "Informant", "name": "Prints India"}

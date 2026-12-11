@@ -107,7 +107,10 @@ def parties(first):
         m = ROLE_AT_END.match(line)
         if not m and (filed_by or (f := ROLE_FIRST.match(line)) or (g := FILED_BY.match(line))):
             if filed_by:
-                add("Informant", line)
+                add("Informant", re.split(r"\s+Through\s", line)[0])   # "Prints India <tab> Through Mr X": counsel column
+            elif f and NOT_PARTY.search(f.group(3)):
+                filed_by, block = kind(f.group(1)) == "Informant", []   # "Informant: <tab> Date of Order: …": name on the next line
+                continue
             elif f:
                 add(kind(f.group(1)), f.group(3), f.group(2))
             elif g.group(1):
