@@ -1,10 +1,11 @@
 name: check
 
 # Verifies this family on every push: parsing tests on saved pages (pytest), then scrape-check, which runs setup_family.py and the
-# crawl task against a local stand-in for scrape-hub, the same way the pool runner does, on 2 real queue items (and a rerun).
+# crawl task against a local stand-in for scrape-hub, the same way the pool runner does, on 6 real queue items (and a rerun).
 # Nothing reaches the real hub. Run it by hand too: Actions -> check -> Run workflow.
 on:
   push:
+    paths-ignore: ["data/**"]       # a push of data only (the data workflow, or crawl.py --github from a box) needs no check
   pull_request:
   workflow_dispatch:
 
