@@ -121,7 +121,8 @@ The same check on the full data of `cci-data` (2026-12-11, after OCR and a refre
 
 - All 28 ids are stored, and all 28 have text. The text of #1 and #2 comes from OCR.
 - All 28 cite 3(3)(d), and all 28 say "bid rigging" or "cartel".
-- 27 of 28 have parties. #1 (`Suo Moto 02/2011`) has none: it is a case that the CCI started itself, so it has no informant.
+- 27 of 28 have parties. #1 (`Suo Moto 02/2011`) has none: the CCI started the case itself, and page 1 has no list of
+  parties. The order names the four firms in the body text only.
 - `tender_ids` and `tender_refs` have 19 of the 20 tender numbers (as before).
 
 ## Decisions
