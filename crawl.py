@@ -46,17 +46,20 @@ GEPNIC_ID = re.compile(r"\b20\d\d_[A-Z][A-Z0-9]{1,15}_\d{3,9}_\d{1,2}\b")
 GEM_ID = re.compile(r"\bGEM/20\d\d/[BR]/\d{4,10}\b", re.I)
 TENDER_REF = re.compile(r"\b(?:e-?)?(?:tender|NIT)(?:\s+(?:notice|enquiry|inquiry))?\s*(?:no|number|id)s?\.?\s*[:.]?\s*"
                         r"([A-Z0-9][A-Z0-9/_.()-]{3,40})", re.I)                  # "Tender Notice No. 37/2013-14"
-ROLE = re.compile(r"\b(Informant|Opposite\s+Part(?:y|ies))\b", re.I)
-ROLE_AT_END = re.compile(r"^(.*?)[\s,.…]*\b(Informant|Opposite\s+Part(?:y|ies))\s*(?:No\.?|-)?\s*(\d+|[IVX]+\b)?"
-                         r"(?:\s*/\s*OP-?\s*\d+)?\s*$", re.I)                       # "Opposite Party No. 1 / OP-1"
+ROLE = re.compile(r"\b(Informant|Complainant|Opposite\s+Part(?:y|ies))\b", re.I)  # "Complainant": MRTP cases (2009, 2010)
+ROLE_AT_END = re.compile(r"^(.*?)[\s,.…(]*\b(Informant|Complainant|Opposite\s+Part(?:y|ies))\s*(?:No\.?|-)?\s*(\d+|[IVX]+\b)?"
+                         r"(?:\s*/\s*OP-?\s*\d+)?\s*\)?\s*$", re.I)              # "Opposite Party No. 1 / OP-1", "X (Opposite Party No.1)"
+ROLE_FIRST = re.compile(r"^((?i:informants?|complainants?|opp(?:osite)?\.?\s*part(?:y|ies)))\s*(?:No\.?\s*(\d+))?\s*[:.-]?\s+"
+                        r"([A-Z].{2,})$")                                        # 2010: "informant X Ltd., Mumbai", "Opp. party Y"
+FILED_BY = re.compile(r"^Information\s+filed\s+by\s*:?\s*(.*)$", re.I)        # 2011: "Information Filed By:" / "Mr. X"
 NAMEY = re.compile(r"^(?:\(?\d+\)?[.)]+\s*)?M/s\b|^\(?\d+\)?[.)]+\s", re.I)          # "M/s X", "1. X": the line names a party
 ADDRESSY = re.compile(r"\d|\b(?:Road|Marg|Nagar|Floor|Sector|Area|Estate|Street|Lane|Block|Colony|Complex|Tower|Plot|P\.\s?O)\b", re.I)
 TITLE_ONLY = re.compile(r"^(?:The\s+)?(?:[A-Z][a-z]+\s+){0,2}(?:Secretary|Director|Commissioner|Registrar|Controller|Chairman"
                         r"|Chairperson|Manager|Engineer|Officer|Collector)$")    # "Secretary" over "Department of X": not a name alone
 ROMAN = {"I": "1", "II": "2", "III": "3", "IV": "4", "V": "5", "VI": "6", "VII": "7", "VIII": "8", "IX": "9", "X": "10"}
 NOT_PARTY = re.compile(r"^(?:And|With|Versus|Vs?\.?|In\s+Re\s*:?|In the matter of\s*:?|Against\s*:?|Competition Commission of India"
-                       r"|Public Version)$|^Dated\b|Page \d+ of \d+|^(?:Suo[- ]?Mot[ou]|Ref(?:erence)?\.?|Case)\b.*\bNo\b"
-                       r"|^\(?OP[-\s]*\d+\)?$", re.I)                                     # "(OP-1)" under "Opposite Party No. 1"
+                       r"|Public Version)$|^Dated\b|Page \d+ of \d+|^(?:Suo[- ]?Mot[ou]|Ref(?:erence)?\.?|Case)\b.*\bNo\b|^File\s+No\b"
+                       r"|^\(?OP[-\s]*\d+\)?$|^Information\s+against\b", re.I)           # "(OP-1)" under "Opposite Party No. 1"
 FOR_OP = re.compile(r"\bFor\s+(\S[^():]{1,150}?)\s*\(\s*OP[-\s]*(\d+)\s*\)")       # "For M/s X and\nSons (OP-3)": names wrap
 NOT_NAME = re.compile(r"^(?:[^A-Z0-9]|(?:Advocates?|Counsel)(?:\s+(?:for|on|of|appearing)\b|$)|Appearance|OP[-\s]*\d)|\b(?:the|of|by|for|and|on|in|to)$|\d{3}\s?\d{3}|^\d+[,/ -]")
 IN_RE = re.compile(r"(?:^|\n)[ \t]*(?:In\s+Re\b\s*:?|Re\s*:)\s*(.+?)"                   # "In Re:" or "Re:" opens a line
@@ -87,13 +90,30 @@ def parties(first):
     after the name and address lines (then the block's first line is the name). Orders without that block name the parties in
     the appearances: "For M/s X (OP-1)"."""
     head = re.split(r"\n\s*(?:(?:CORAM|Coram|ORDER)\b|Order\s+under\b|Present\s*:)", first[:8000], maxsplit=1)[0]
-    out, block, subject = [], [], ""
+    out, block, subject, filed_by = [], [], "", False
+
+    def add(kind, name, no=None):
+        name = re.sub(r"^\(?\d+\)?[.)]*\s*", "", name or "").strip(" ,.:;…")    # "1). M/s X", "1. M/s X", "(1)X"
+        role = kind + (f"-{no}" if no else "")
+        if name and not NOT_NAME.search(name) and {"role": role, "name": name} not in out:
+            out.append({"role": role, "name": name})
+
+    kind = lambda word: "OP" if word.lower().startswith("opp") else "Informant"
     for line in head.splitlines():
         line = re.sub(r"\s+", " ", line).strip()
         if not line:
             subject = ""
             continue
         m = ROLE_AT_END.match(line)
+        if not m and (filed_by or (f := ROLE_FIRST.match(line)) or (g := FILED_BY.match(line))):
+            if filed_by:
+                add("Informant", line)
+            elif f:
+                add(kind(f.group(1)), f.group(3), f.group(2))
+            elif g.group(1):
+                add("Informant", g.group(1))
+            filed_by, block = bool(not filed_by and not f and not g.group(1)), []
+            continue
         if not m:
             if re.match(r"(?:In\s+Re\b|Re\s*:)\s*:?\s*\S", line, re.I) or re.search(r"(?:\b(?:by|of|and|in|the|for|to)|&)$", subject):
                 subject, block = line, []               # "In Re: Alleged cartelisation … by" / "HPCL": the subject, not a party
@@ -114,11 +134,7 @@ def parties(first):
                 name = f"{name}, {nxt}"                 # "Secretary" / "Department of Food & Civil Supplies"
         elif name and block and (name.count(")") > name.count("(") or re.search(r"(?:&|\band|\bof)$", block[-1])):
             name = block[-1] + " " + name               # "PDA Trade Fairs (A division of X &" / "Associates Pvt. Ltd.) .. Informant"
-        name = re.sub(r"^\(?\d+\)?[.)]*\s*", "", name or "").strip(" ,.:;…")    # "1). M/s X", "1. M/s X"
-        no = ROMAN.get((m.group(3) or "").upper(), m.group(3))
-        role = ("OP" if m.group(2).lower().startswith("opp") else "Informant") + (f"-{no}" if no else "")
-        if name and not NOT_NAME.search(name) and {"role": role, "name": name} not in out:
-            out.append({"role": role, "name": name})
+        add(kind(m.group(2)), name, ROMAN.get((m.group(3) or "").upper(), m.group(3)))
         block = []
     roles = {p["role"] for p in out}
     for name, no in FOR_OP.findall(first[:6000]):

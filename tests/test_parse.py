@@ -95,6 +95,12 @@ def test_party_layouts_of_other_years():
     assert crawl.derive(t, t)["in_re"] == ("Alleged cartelisation in supply of LPG Cylinders procured through tenders by "
                                            "Hindustan Petroleum Corporation Ltd. (HPCL)")
     assert p("text-sm-01-2014-subject-runs-on.txt")[:2] == [("OP-1", "Allampally Brothers Ltd"), ("OP-2", "Asian Fab Tec Ltd")]
+    assert p("text-02-2010-role-first-ocr.txt") == [                # OCR of a 2010 scan: the role before the name
+        ("Informant", "Cinergy Picture (P) Ltd., Mumbai"), ("OP", "ETC Network Ltd., Mumbai")]
+    assert p("text-01-2011-filed-by-ocr.txt") == [                  # "Information Filed By:" / "X (Opposite Party No.1)"
+        ("Informant", "Mr. A. B. Example"), ("OP-1", "Vadodara Municipal Corporation"), ("OP-2", "Gujarat Electricity Board")]
+    assert p("text-140-2009-complainant.txt") == [                  # an MRTP case: "Complainant" is the informant
+        ("Informant", "Shri A. B. Example"), ("OP", "Kotak Mahindra AMC and ING AMC")]
 
 
 def test_tender_numbers_as_printed():
@@ -197,3 +203,18 @@ def test_ocr_text_replaces_the_scan_text(tmp_path):
     assert r["files"][0]["ocr_chars"] == 33 and r["files"][0]["ocr_engine"] == "tesseract 5" and "ocr_chars" not in r["files"][1]
     crawl.merge([r], [], root=tmp_path / "antitrust-orders")
     assert ocr.todo(tmp_path) == []
+
+
+def test_refresh_all_reads_fields_again_without_requests(tmp_path, monkeypatch):
+    import ocr
+    url = "https://www.cci.gov.in/images/antitrustorder/en/"
+    crawl.merge([{"id": 1, "order_date": "2010-03-02", "parties": [], "files": [{"url": url + "a.pdf", "ocr_needed": False}]}],
+                [], root=tmp_path / "antitrust-orders")
+    (tmp_path / "text").mkdir()
+    (tmp_path / "text/a.pdf.txt.gz").write_bytes(gzip.compress(b"Case No. 2/2010\ninformant Cinergy Picture (P) Ltd.\nORDER\n"))
+    monkeypatch.setattr(crawl, "ROOT", tmp_path)
+    monkeypatch.setattr(crawl, "DATA", tmp_path / "antitrust-orders")
+    monkeypatch.setattr("sys.argv", ["ocr.py", "--refresh-all"])
+    assert ocr.main() == 0
+    r = json.loads((tmp_path / "antitrust-orders/2010.jsonl").read_text())
+    assert r["parties"] == [{"role": "Informant", "name": "Cinergy Picture (P) Ltd"}]

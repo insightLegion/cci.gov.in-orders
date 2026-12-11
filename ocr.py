@@ -7,6 +7,8 @@ sections of the Act, words, tender numbers) are read again from its text, and th
 `ocr_engine`.
 
   python ocr.py [--max-minutes N]      starts no new PDF after N minutes (default 150); the next run goes on from there
+  python ocr.py --refresh-all          no OCR and no requests: read the fields of every order again from text/ and ocr/
+                                       (after a change of the parser)
 
 Needs `apt install tesseract-ocr poppler-utils`. A scan that has OCR text is not read again: delete its file in ocr/ for that.
 A file with `ocr_error` (404, or a PDF that pdftoppm cannot read) is left out until the crawl reads its month again.
@@ -84,8 +86,16 @@ def ocr_pdf(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=150)
-    deadline = time.time() + ap.parse_args().max_minutes * 60
+    ap.add_argument("--refresh-all", action="store_true")
+    a = ap.parse_args()
+    deadline = time.time() + a.max_minutes * 60
     root, scans = crawl.ROOT, os.environ.get("CCI_SCANS")
+    if a.refresh_all:
+        recs = [refresh(root, json.loads(x)) for p in sorted(crawl.DATA.glob("*.jsonl"))
+                for x in p.read_text(encoding="utf-8").splitlines()]
+        crawl.merge(recs, [], root=crawl.DATA)
+        print(f"fields read again for {len(recs)} orders; with parties {sum(1 for r in recs if r['parties'])}", file=sys.stderr)
+        return 0
     engine = subprocess.run(["tesseract", "--version"], capture_output=True, text=True).stdout.split("\n")[0].strip()
     s = requests.Session()
     s.headers["User-Agent"] = crawl.UA
