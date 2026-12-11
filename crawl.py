@@ -42,7 +42,8 @@ TERMS = {"bid_rigging_mentions": re.compile(r"bid[\s-]*rigg|collusive[\s-]+bid|c
 PROVISION = re.compile(r"(?<![\d(])([34])\s*\(\s*([1-4])\s*\)(?:\s*\(\s*([a-e])\s*\))?")   # 3(3)(d) = bid rigging
 GEPNIC_ID = re.compile(r"\b20\d\d_[A-Z][A-Z0-9]{1,15}_\d{3,9}_\d{1,2}\b")
 GEM_ID = re.compile(r"\bGEM/20\d\d/[BR]/\d{4,10}\b", re.I)
-TENDER_REF = re.compile(r"\b(?:e-?)?(?:tender|NIT)\s*(?:no|number|id)\.?\s*[:.]?\s*([A-Z0-9][A-Z0-9/_.()-]{3,40})", re.I)
+TENDER_REF = re.compile(r"\b(?:e-?)?(?:tender|NIT)(?:\s+(?:notice|enquiry|inquiry))?\s*(?:no|number|id)s?\.?\s*[:.]?\s*"
+                        r"([A-Z0-9][A-Z0-9/_.()-]{3,40})", re.I)                  # "Tender Notice No. 37/2013-14"
 ROLE = re.compile(r"\b(Informant|Opposite\s+Part(?:y|ies))\b", re.I)
 ROLE_AT_END = re.compile(r"^(.*?)[\s,.…]*\b(Informant|Opposite\s+Part(?:y|ies))\s*(?:No\.?|-)?\s*(\d+|[IVX]+\b)?"
                          r"(?:\s*/\s*OP-?\s*\d+)?\s*$", re.I)                       # "Opposite Party No. 1 / OP-1"

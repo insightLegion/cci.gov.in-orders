@@ -100,6 +100,8 @@ def test_tender_numbers_as_printed():
     t = ("against Tender No. 201320510 (opened on) ... tender No. 30120402OT460 and NIT No. 4/HR/RC/E-2/2012-13. "
          "The Tender Notice said ... (Tender No. 20141116) ... Tender No. Dated")
     assert crawl.derive(t, t)["tender_refs"] == ["201320510", "20141116", "30120402OT460", "4/HR/RC/E-2/2012-13"]
+    t = "5.2 In Tender Notice No. 37/2013-14 dated 2nd May, 2014 ... in tender nos. 26141699-B opened on 07.07.2010"
+    assert crawl.derive(t, t)["tender_refs"] == ["26141699-B", "37/2013-14"]
 
 
 def test_no_address_in_the_subject():
