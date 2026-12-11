@@ -68,6 +68,38 @@ def test_party_layouts_of_other_years():
     assert p("text-62-2013-roman-numbers.txt") == [                 # "1). M/s X ... Opposite party -I"
         ("Informant", "Federation of Indian Publishers"), ("OP-1", "M/s A.H. Wheeler and Co. Pvt. Ltd"),
         ("OP-2", "Ministry of Railways, Government of India")]
+    assert p("text-sm-04-2013-numbered.txt") == [                   # "1. M/s X" / "309, Centre Square, Mumbai Opposite Party No. 1"
+        ("OP-1", "M/s Sheth & Co"), ("OP-2", "M/s Veekay Enterprises"), ("OP-3", "M/s Sai Trading")]
+    assert p("text-34-2015-slash-op.txt") == [                      # "Opposite Party No. 1 / OP-1" on its own line
+        ("Informant", "Western Coalfields Limited"), ("OP-1", "SSV Coal Carriers Private Limited"),
+        ("OP-2", "Bimal Kumar Khandelwal")]
+    assert p("text-50-2015-through.txt") == [                       # "Nagrik Chetna Manch,\nThrough its President ..."
+        ("Informant", "Nagrik Chetna Manch"), ("OP-1", "Fortified Security Solutions")]
+    assert p("text-sm-03-2012-re-states.txt") == [                  # the state, not the firm, is on the role line
+        ("OP-1", "M/s Stone India Limited"), ("OP-2", "M/s Faiveley Transport Rail Technologies India Limited"),
+        ("OP-3", "M/s Escorts Limited")]
+    t = text("text-sm-03-2012-re-states.txt")
+    assert crawl.derive(t, t)["in_re"].startswith("Alleged cartelization in the matter of supply of spares to Diesel Loco")
+    assert p("text-12-2022-title-only.txt") == [                    # "Secretary" over "Department of …"; made-up informant
+        ("Informant", "Mr. A. B. Example"), ("OP-1", "Secretary, Department of Food & Civil Supplies"),
+        ("OP-2", "Director, Department of Food & Civil Supplies")]
+    assert p("text-26-2026-op-line.txt") == [                       # "(OP-1)" under "Opposite Party No. 1"
+        ("Informant", "Advocate A. B. Example"), ("OP-1", "The Secretary, Ministry of Electronics and Information"),
+        ("OP-2", "The Controller of Certifying Authorities (CCA)"), ("OP-3", "M/s Precision Biometric India Pvt. Ltd")]
+    assert p("text-29-2021-present.txt") == [                       # no CORAM: page 1 ends at "Present:", not in the body
+        ("Informant", "Muthoot Finance Limited"), ("OP-1", "Trustees’ Association of India"),
+        ("OP-2", "IDBI Trusteeship Services Limited"), ("OP-3", "Axis Trustee Services Limited"),
+        ("OP-4", "SBI CAP Trustee Company Limited")]
+    t = text("text-sm-01-2014-subject-runs-on.txt")                 # the subject runs on into OP-1 with no blank line
+    assert crawl.derive(t, t)["in_re"] == ("Alleged cartelisation in supply of LPG Cylinders procured through tenders by "
+                                           "Hindustan Petroleum Corporation Ltd. (HPCL)")
+    assert p("text-sm-01-2014-subject-runs-on.txt")[:2] == [("OP-1", "Allampally Brothers Ltd"), ("OP-2", "Asian Fab Tec Ltd")]
+
+
+def test_tender_numbers_as_printed():
+    t = ("against Tender No. 201320510 (opened on) ... tender No. 30120402OT460 and NIT No. 4/HR/RC/E-2/2012-13. "
+         "The Tender Notice said ... (Tender No. 20141116) ... Tender No. Dated")
+    assert crawl.derive(t, t)["tender_refs"] == ["201320510", "20141116", "30120402OT460", "4/HR/RC/E-2/2012-13"]
 
 
 def test_no_address_in_the_subject():
@@ -82,7 +114,8 @@ def test_no_address_in_the_subject():
 
 def test_a_scan_gives_empty_fields():
     assert crawl.derive("", "") == {"in_re": None, "parties": [], "provisions": {}, "bid_rigging_mentions": 0,
-                                    "cartel_mentions": 0, "tender_ids": [], "gem_bids": [], "cease_and_desist": False}
+                                    "cartel_mentions": 0, "tender_ids": [], "tender_refs": [], "gem_bids": [],
+                                    "cease_and_desist": False}
 
 
 class Answer:
