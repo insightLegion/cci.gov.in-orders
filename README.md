@@ -101,6 +101,9 @@ them by hand on 2026-11-22. This check compares the fields of this family with t
 - The note gives 20 tender numbers for 11 orders. `tender_ids` and `tender_refs` have 19 of them. The parser does not find
   the last one ("re-tendered vide TE2008000790"), because it has no "Tender No." before it.
 
+The PDFs, the site's list of 1,246 orders and the script of this check are in the bucket:
+`from-box/cci/samples-2026-12-11/` (44 files). Run it again with `python -I gt_eval.py <folder>` after the backfill.
+
 ## Decisions
 
 1. **One project, antitrust orders only.** D06 is about bid rigging and cartels. The combination (merger) orders are not about
