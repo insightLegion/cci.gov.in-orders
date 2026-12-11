@@ -77,7 +77,7 @@ def main(args):
             ok = True
             with tempfile.TemporaryDirectory() as d:
                 by_tag = {}
-                for tag, name, url, oid in plan(rows, names):
+                for tag, name, url, oid in plan(rows, names & index.keys()):   # an asset missing from the index is sent again
                     r = s.get(url, timeout=300)
                     time.sleep(3)                       # lab rule 4: light on the site
                     if r.status_code == 404:            # the list names a file that the site does not have
