@@ -58,7 +58,7 @@ TITLE_ONLY = re.compile(r"^(?:The\s+)?(?:[A-Z][a-z]+\s+){0,2}(?:Secretary|Direct
                         r"|Chairperson|Manager|Engineer|Officer|Collector)$")    # "Secretary" over "Department of X": not a name alone
 ROMAN = {"I": "1", "II": "2", "III": "3", "IV": "4", "V": "5", "VI": "6", "VII": "7", "VIII": "8", "IX": "9", "X": "10"}
 NOT_PARTY = re.compile(r"^(?:And|With|Versus|Vs?\.?|In\s+Re\s*:?|In the matter of\s*:?|Against\s*:?|Competition Commission of India"
-                       r"|Public Version)$|^Dated\b|Page \d+ of \d+|^(?:Suo[- ]?Mot[ou]|Ref(?:erence)?\.?|Case)\b.*\bNo\b|^File\s+No\b"
+                       r"|Public Version)$|^Dated?\b|Page \d+ of \d+|^(?:Suo[- ]?Mot[ou]|Ref(?:erence)?\.?|Case)\b.*\bNo\b|^File\s+No\b"
                        r"|^\(?OP[-\s]*\d+\)?$|^Information\s+against\b", re.I)           # "(OP-1)" under "Opposite Party No. 1"
 FOR_OP = re.compile(r"\bFor\s+(\S[^():]{1,150}?)\s*\(\s*OP[-\s]*(\d+)\s*\)")       # "For M/s X and\nSons (OP-3)": names wrap
 NOT_NAME = re.compile(r"^(?:[^A-Z0-9]|(?:Advocates?|Counsel)(?:\s+(?:for|on|of|appearing)\b|$)|Appearance|OP[-\s]*\d)|\b(?:the|of|by|for|and|on|in|to)$|\d{3}\s?\d{3}|^\d+[,/ -]")

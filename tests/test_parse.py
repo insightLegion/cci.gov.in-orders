@@ -218,3 +218,17 @@ def test_refresh_all_reads_fields_again_without_requests(tmp_path, monkeypatch):
     assert ocr.main() == 0
     r = json.loads((tmp_path / "antitrust-orders/2010.jsonl").read_text())
     assert r["parties"] == [{"role": "Informant", "name": "Cinergy Picture (P) Ltd"}]
+
+
+def test_a_date_line_is_not_a_party():
+    p = crawl.parties("Case No. 01/2013\nDate: 08.02. 2013\nM/s Example Traders Ltd.\nInformant\nAnd\nM/s Other Firm\nOpposite Party\nORDER\n")
+    assert p == [{"role": "Informant", "name": "M/s Example Traders Ltd"}, {"role": "OP", "name": "M/s Other Firm"}]
+
+
+def test_mirror_plans_only_new_pdfs_by_year():
+    import mirror_pdfs
+    rows = json.loads(text("list-2025-12.json"))["data"]
+    all_ = mirror_pdfs.plan(rows, set())
+    assert all_ and all(t.startswith("pdfs-2025") and n == u.rsplit("/", 1)[-1] for t, n, u, _ in all_)
+    assert len({n for _, n, _, _ in all_}) == len(all_)
+    assert mirror_pdfs.plan(rows, {all_[0][1]}) == all_[1:]
