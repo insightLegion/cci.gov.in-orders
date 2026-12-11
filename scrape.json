@@ -1,6 +1,6 @@
 {
-  "family": "example",
-  "about": "Example family: books.toscrape.com (a public site made for scraping practice). Copy this repo and change it.",
+  "family": "cci",
+  "about": "Competition Commission of India (www.cci.gov.in): antitrust orders with the parties, the sections of the Act, bid-rigging and cartel words, and tender ids read from each order PDF.",
   "setup": ["pip install -r requirements.txt"],
   "tasks": {
     "crawl": ["python", "crawl.py"]
