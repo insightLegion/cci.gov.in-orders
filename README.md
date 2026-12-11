@@ -1,49 +1,146 @@
-# family-template
+# cci: antitrust orders of the Competition Commission of India
 
-Start a new scraping family for the s1d-labs pool. A family is one kind of site (or one platform many sites share); the pool runs
-its code on members' GitHub Actions minutes. This template is a complete, working family for
-[books.toscrape.com](https://books.toscrape.com) (a public site made for scraping practice): copy it, then change it.
+This family collects the antitrust orders of the Competition Commission of India (CCI) from
+<https://www.cci.gov.in/antitrust/orders> (catalogue id D06). For each order it keeps the site's own fields and the facts that
+the order text shows: the parties, the subject, the sections of the Competition Act, 2002, how often the order says "bid rigging"
+or "cartel", and the tender ids. The data gives confirmed cartels and bid-rigging cases, with the firms named, for the bid screens.
 
-## Make your family
+Owner: trideep. Research of the source: [docs/SOURCE.md](docs/SOURCE.md).
 
-1. Ask the hub owner to **add the family** on [scrape.s1d.me/runners](https://scrape.s1d.me/runners) (name, what it scrapes, owner).
-   The hub creates `s1d-labs/<family>` from this template, names the family in `scrape.json`, and makes the owner admin
-   (with the GitHub account they added on home.s1d.me).
-2. Clone it: `gh repo clone s1d-labs/<family>`.
-3. In your repo:
-   - `scrape.json`: set `"family"` to the family name; list your tasks (one command each) and setup steps.
-   - `family.py`: your projects (one queue of work per site), their target hosts, the env your command needs, the queue items,
-     and the health checks.
-   - `crawl.py` (or whatever your tasks run): the scraper.
-   - `README.md`: replace this text with your family's own: what it scrapes, its projects and tasks, and how to run the check.
-     Delete `crawl.py`, `tests/pages/catalogue-page-1.html` and the example test when your own task replaces them.
-4. **Check it**: `scrape-check` in the repo (needs `pip install "scrape-hub-client @ git+https://github.com/s1d-labs/runner@sdk-stable#subdirectory=sdk"`).
-   It runs your setup and task against a local stand-in hub on 3 real items and says what works. The **check** workflow runs it
-   (and `tests/`) on every push.
-5. Run the **setup** workflow (Actions → setup → Run workflow). It registers the projects, puts them in the pool and registers
-   the health checks.
-6. The hub starts runs in members' accounts when the pool is on and there is work. Watch it on scrape.s1d.me.
+## Already in the lab (checked on 2026-12-11)
 
-## What your code gets
+| Where | What is there | Count |
+|---|---|---|
+| Hub projects (`scrape_hub.projects`) | No project has the target cci.gov.in. | 0 |
+| `tender_dash.sources` | No row for the CCI. The table lists 14 tender families. | 0 |
+| The 53 repos of `s1d-labs` | No code for cci.gov.in. One research note: `overseer/research/bet3-bid-screens/ground-truth.md` lists CCI final orders on bid rigging, checked by hand on 2026-11-22. | 27 orders |
+| `archive` family (sarthak) | One generic capture of www.cci.gov.in: `archive-reachable` (2026-11-06, 318 items) and `archive-deep` (2026-11-22, 645 items). The captures are in the `archive` database and bucket. The `trideep` role cannot read them, so it is not known if they hold the order PDFs. They have no parsed fields. | 1 capture |
+| `nclt` family (sarthak) | `nclt-nclat-judgements` has NCLAT judgements with the category "Competition" (appeals against CCI orders). | 71 records |
+| `ws_*` databases | No table about the CCI (search of the index catalogs). | 0 |
 
-The pool worker ([s1d-labs/runner](https://github.com/s1d-labs/runner)) checks out this repo at `main`, runs the `setup` steps from
-`scrape.json`, and for each assignment runs the task's command here with:
+No other family has parsed fields of the CCI orders. The archive capture can hold some of the same PDFs: ask sarthak for
+read access before a second download of the PDFs is a problem.
 
-| Variable | What |
-|---|---|
-| `SCRAPE_POOL_PROJECT` | the project to work on |
-| `SCRAPE_JOB_INDEX`, `SCRAPE_TOTAL_JOBS` | this worker's slice |
-| `SCRAPE_MAX_HOURS` | how long the command may run |
-| `SCRAPE_HUB_URL` | the hub |
-| your project's `env` | e.g. `SITE` |
+## What it collects
 
-Use `scrape_hub_client` (`HubClient`) to claim queue items, store records, upload files and report counters. Exit when there is
-nothing left; the worker then asks the hub for the next assignment.
+- One record for each antitrust order. On 2026-12-11 the site lists 1,246 orders from 2010 to 2026-09-10.
+- The record id is the site's own order id (for example `1231`). A second run replaces the record with the same id.
+- Fields:
 
-## Rules (the full contract is in CLAUDE.md, written for people and for Claude Code)
+  | Field | From | What |
+  |---|---|---|
+  | `id`, `lang`, `case_no`, `type`, `description`, `antitrust_categories_id` | list | The site's fields, with the HTML removed. `type` tells how the case started. `description` gives the parties or the subject. |
+  | `section` | list | The section of the order: 26(1), 26(2), 26(6), 27, 33, 48A, or "Other Orders". |
+  | `order_date`, `main_order_date` | list | Dates as YYYY-MM-DD. |
+  | `files[]` | list and PDF | `title`, `url`, `size_kb` from the list. `bytes`, `sha256`, `last_modified`, `pages`, `text_chars` and `ocr_needed` from the PDF. `error` if pypdf cannot read the PDF. `stored` is the bucket key (pool mode only). |
+  | `in_re` | text | The subject after "In Re:" in suo motu and reference cases. It is empty in cases on information. |
+  | `parties[]` | text | `role` (`Informant`, `OP-1`, `OP-2`, ...) and `name`, as page 1 prints them. |
+  | `provisions` | text | How often the order cites 3(1), 3(3)(a) to (d), 3(4), 4(1) and 4(2)(a) to (e). 3(3)(d) is bid rigging. |
+  | `bid_rigging_mentions` | text | How often the text says "bid rigging", "collusive bid" or "cover bid". |
+  | `cartel_mentions` | text | How often the text says "cartel". |
+  | `tender_ids` | text | GePNIC tender ids, for example `2018_AGRUP_210583_1`. |
+  | `gem_bids` | text | GeM bid numbers, for example `GEM/2024/B/4693332`. |
+  | `cease_and_desist` | text | The order says "cease and desist". |
 
-- **Be polite.** Use `hub.settings["threads"]` and `delay_ms`, idle while `hub.settings["paused"]`, and report `n_http` and
-  `t_http_s` for every request and `http_<code>` / `http_error` for failures: the hub throttles you from these.
-- **Files go through the hub** (`hub.upload_many`): it signs each upload into the family's bucket (500 GB per member) and stops at
-  the cap. Never put storage keys in this repo.
-- **Public data only**; read the site's terms first. See the team docs on home.s1d.me (Scraping rules).
+- Use the fields from the text as indicators. A Section 27 order that cites 3(3)(d) is a final order in a bid-rigging case.
+  Only the order itself tells which parties the CCI found in contravention and which parties it cleared.
+
+## Projects and tasks
+
+| Project | Task | Target | Queue |
+|---|---|---|---|
+| `cci-antitrust-orders` | `crawl` (`crawl.py`) | www.cci.gov.in | 204 items: one for each month from 2010-01 to 2026-12, newest first |
+
+`crawl.py` has three modes:
+
+- `python crawl.py`: the pool task. The hub gives the months. The PDFs go to the family bucket under `pdf/` (or `ocr-needed/`
+  for scans), and their text under `text/`.
+- `python crawl.py --github [YYYY-MM ...]`: no hub. The records go to `data/antitrust-orders/<year>.jsonl`. With no months, it
+  reads every month not in `months-done.txt`, and the last two months again.
+- `python crawl.py --local [YYYY-MM ...]`: no hub. The records go to stdout.
+
+## Data in this repo (GitHub mode)
+
+The family is not on scrape.s1d.me yet. Until it is, the records go to git:
+
+- `data/antitrust-orders/<year>.jsonl`: one order on each line, sorted by `id`.
+- `data/antitrust-orders/months-done.txt`: the months that the task read in full.
+- The `data` workflow (`.github/workflows/data.yml`) runs each Monday and by hand. It commits `data/`.
+- Size: about 1 KB for each order. All 1,246 orders give about 1.3 MB. The limit of a GitHub repo is about 1 GB.
+- Now: a pilot of 5 months (2022-04, 2026-04, 2026-07, 2026-08, 2026-09): 38 orders, 0 months failed.
+
+## How to check it
+
+Make the venv once:
+
+```
+python3 -m venv ~/.venvs/cci
+~/.venvs/cci/bin/pip install -r requirements.txt pytest "scrape-hub-client @ git+https://github.com/s1d-labs/runner@sdk-stable#subdirectory=sdk"
+```
+
+Then, in `~/work/cci`:
+
+1. Run the parsing tests: `~/.venvs/cci/bin/python -m pytest tests -q`.
+2. Run the check: `myproxy run ~/.venvs/cci/bin/scrape-check --items 6`. Use 6 months: the newest months can have no orders yet.
+3. Read `.scrape-check/records.jsonl`.
+4. Read one month without the hub: `~/.venvs/cci/bin/python crawl.py --local 2026-09`.
+
+On 2026-12-11 the check said OK: 0 failed, 0 warnings, 24 orders, the same 24 ids on the rerun.
+
+## Decisions
+
+1. **One project, antitrust orders only.** D06 is about bid rigging and cartels. The combination (merger) orders are not about
+   cartels.
+2. **One queue item is one month of order dates.** The paging of the list call is not stable (one order came twice and one
+   did not come). One call for each month gets the month whole. A month has about 6 orders.
+3. **Speed: 2 workers, 1 thread, 3,000 ms between requests.** Lab rule 4 asks for this. The list call also has a limit of
+   60 calls a minute that all visitors share. A failed list call makes the task wait 60 s.
+4. **No proxy.** The site answers from abroad. If GitHub's runners cannot reach it, set `proxy="IN"` in `family.py`.
+5. **The health check reads `robots.txt`.** It is a static file, so the check does not use the list call's limit.
+6. **pypdf reads the PDFs on the runner** (decision 2026-11-11). A scan gets `ocr_needed`. OCR is off for now.
+7. **GitHub mode** (trideep, 2026-12-11): the hub cannot store records for a family that it does not know. So the records go
+   to `data/` in the repo.
+8. **No PDFs and no order text in git.** The PDFs are 1,420 MB, more than the repo limit. The CCI copyright policy asks for
+   permission before a copy of its material. The lab checklist keeps documents out of git. In pool mode the PDFs and the text go
+   to the bucket. To put the text in git, add `rec["text"] = ...` in `read_order` (trideep's decision).
+9. **No home addresses.** In a case on information, "In Re:" is followed by the informant's name and address. Then `in_re`
+   stays empty: the task clears it when it holds a party name, a PIN code, "S/o" or "R/o" (lab rule 3). `parties` has names only.
+10. **The party names are best effort.** The layout of page 1 changed over the years. The tests cover 7 layouts (2012 to 2026).
+    Some names come out cut or as a title ("The Secretary"). A name match is an indicator only: link firms on CIN, GSTIN, PAN,
+    LLPIN or DIN (lab rule 7).
+11. **The weekly refresh is in the `data` workflow.** The `setup` workflow has no schedule: the pool starts only when trideep
+    runs it.
+
+## What is not done
+
+- The family is not on scrape.s1d.me. The setup workflow and a pool pilot did not run.
+- The repo `s1d-labs/cci` does not exist. The code is in `~/work/cci` (local git). Nobody pushed it.
+- The `data` workflow did not run on GitHub. It is not known if cci.gov.in answers GitHub's runners.
+- Only 5 of 204 months are read (38 of 1,246 orders). The pilot read 38 orders in 2 min 42 s. At that speed all orders take
+  about 90 minutes, plus the time for the 23 files larger than 10 MB.
+- No OCR of the scans (many orders of 2010 and 2011).
+- No penalty amounts. The penalty tables change layout from order to order.
+- No combination orders, press releases or Hindi orders.
+- No links of the firms to MCA records (CIN, DIN).
+- No weekly round for the pool (as `ROUND` in ppp-india).
+- No check of the data against the 27 orders in the overseer note. Do it after the backfill.
+
+## Put the family on the hub (steps for trideep)
+
+1. Add the family on scrape.s1d.me, Runners, Families, "Add a family": name `cci`. The hub makes `s1d-labs/cci` from the
+   template. It does not clone into `~/work/cci`, because that folder exists.
+2. Push this work (`f8558f0` is the template commit that this work starts from):
+
+   ```
+   cd ~/work/cci
+   git remote add origin https://github.com/s1d-labs/cci
+   git fetch origin
+   git rebase --onto origin/main f8558f0 main
+   git push -u origin main
+   ```
+
+   If `scrape.json` has a conflict, keep this repo's file: `git checkout --theirs scrape.json`, `git add scrape.json`,
+   `git rebase --continue`.
+3. Look at the `check` workflow. It also shows if GitHub's runners reach cci.gov.in.
+4. For the data in git: run Actions, `data`, "Run workflow" with no months. Or wait for Monday.
+5. For the pool (later): run Actions, `setup`, "Run workflow". Then look at the project on scrape.s1d.me.
