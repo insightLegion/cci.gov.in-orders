@@ -66,7 +66,7 @@ def parse_row(row):
         "antitrust_categories_id": row.get("antitrust_categories_id"),
         "order_date": iso(row.get("order_date")), "main_order_date": iso(row.get("main_order_date")),
         "files": [{"title": html.unescape(f.get("title") or "").strip(), "url": f"{SITE}/{f['file_name'].lstrip('/')}",
-                   "size_kb": float(str(f.get("file_size") or 0).replace(",", ""))} for f in files],
+                   "size_kb": float(str(f.get("file_size") or 0).replace(",", ""))} for f in files if f.get("file_name")],
     }
 
 
@@ -147,14 +147,15 @@ def list_month(hub, s, month):
         if r is None or r.status_code != 419:
             break
         s.csrf = None
-    if r is None or r.status_code != 200:
-        return None
     try:
-        d = r.json()
-    except ValueError:
-        return None
+        d = r.json() if r is not None and r.status_code == 200 else {}
+    except ValueError:                                  # an HTML page in place of JSON: the session ended without a 419
+        d = {}
     rows = d.get("data") or []
-    return rows if d.get("recordsTotal") == len(rows) else None     # one page of 1000 holds any month (the most is 124 a year)
+    if "data" not in d or d.get("recordsTotal") != len(rows):  # one page of 1000 holds any month (the most is 124 a year)
+        s.csrf = None                                   # the next month starts with a new token
+        return None
+    return rows
 
 
 def read_order(hub, s, rec, upload):
@@ -162,6 +163,10 @@ def read_order(hub, s, rec, upload):
     texts = []
     for f in rec["files"]:
         r = timed_get(hub, s, f["url"], timeout=300)    # the biggest PDF is 88 MB (a scan)
+        if r is not None and r.status_code == 404:      # the list names a file that the site does not have: keep the order
+            f["error"] = "HTTP 404"
+            texts.append("")
+            continue
         if r is None or r.status_code != 200:
             return False
         body, name = r.content, f["url"].rsplit("/", 1)[-1]

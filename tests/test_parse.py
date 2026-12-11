@@ -85,6 +85,44 @@ def test_a_scan_gives_empty_fields():
                                     "cartel_mentions": 0, "tender_ids": [], "gem_bids": [], "cease_and_desist": False}
 
 
+class Answer:
+    def __init__(self, status, body=""):
+        self.status_code, self.text, self.content, self.headers = status, body, body.encode(), {}
+
+    def json(self):
+        return json.loads(self.text)
+
+
+class Site:
+    """A stand-in session: GET gives the orders page (or a planned answer for a URL); POST gives the planned answers in order."""
+    def __init__(self, posts=(), gets=None):
+        self.posts, self.gets, self.calls = list(posts), gets or {}, []
+
+    def request(self, method, url, **kw):
+        self.calls.append((method, url))
+        if method == "POST":
+            return self.posts.pop(0)
+        return self.gets.get(url) or Answer(200, '<input name="_token" type="hidden" value="t">')
+
+
+def test_list_call_renews_the_token_and_refuses_html():
+    good = Answer(200, json.dumps({"recordsTotal": 1, "data": [{"id": 1}]}))
+    s = Site([Answer(419), good])                                       # the session ended: a new token, then the rows
+    assert crawl.list_month(None, s, "2025-12") == [{"id": 1}] and [m for m, _ in s.calls] == ["GET", "POST", "GET", "POST"]
+    s = Site([Answer(200, "<html>orders</html>")])                    # an HTML page in place of JSON
+    assert crawl.list_month(None, s, "2025-12") is None and s.csrf is None
+    s = Site([Answer(200, json.dumps({"recordsTotal": 2, "data": [{"id": 1}]}))])
+    assert crawl.list_month(None, s, "2025-12") is None               # not the whole month
+
+
+def test_a_missing_pdf_keeps_the_order():
+    url = "https://www.cci.gov.in/images/antitrustorder/en/gone.pdf"
+    rec = {"files": [{"title": "Order", "url": url, "size_kb": 1.0}]}
+    assert crawl.read_order(crawl.LocalHub(delay_ms=0), Site(gets={url: Answer(404)}), rec, upload=False)
+    assert rec["files"][0]["error"] == "HTTP 404" and rec["parties"] == [] and rec["in_re"] is None
+    assert not crawl.read_order(crawl.LocalHub(delay_ms=0), Site(gets={url: Answer(503)}), rec, upload=False)   # retry later
+
+
 def test_merge_replaces_by_id_and_keeps_months(tmp_path):
     a = {"id": 7, "order_date": "2025-12-11", "v": 1}
     b = {"id": 3, "order_date": "2025-12-16", "v": 1}
