@@ -9,6 +9,8 @@ Owner: trideep. Research of the source: [docs/SOURCE.md](docs/SOURCE.md).
 
 - Code: this repo, `insightLegion/cci.gov.in-orders` (public). On trideep's box: `~/cci.gov.in-orders` (also `~/work/cci`).
 - Data: the private repo `insightLegion/cci-data`. Its workflow runs the code of this repo on GitHub's runners.
+- PDFs: the private repo `insightLegion/cci-pdfs`, as release assets (one release for each year). Its workflow runs
+  `mirror_pdfs.py` of this repo.
 
 ## Already in the lab (checked on 2026-12-11)
 
@@ -76,6 +78,11 @@ The family is not on scrape.s1d.me yet. Until it is, the data goes to the privat
 - To change the code that the workflow runs, push to `main` of this repo. The next run uses it.
 - Size: about 1 KB of record and 12 KB of gzipped text for each order. The limit of a GitHub repo is about 1 GB.
 - This repo (the code) has no data. The box keeps only a sparse clone of `cci-data` without the text (`~/work/cci-data`).
+- The PDFs are in the private repo `insightLegion/cci-pdfs`, as release assets: `pdfs-2010` … `pdfs-2026` (year of the order
+  date). Release assets are not in git and do not count toward the repo size. `index.jsonl` gives, for each PDF, the release,
+  the order id, the size and the sha256. The asset name is the last part of `files[].url`.
+- `python mirror_pdfs.py [YYYY-MM ...]` (in the `mirror` workflow of `cci-pdfs`): it downloads the PDFs that no release has
+  yet, 3 s apart, and uploads them with `gh release upload`. It needs `gh` and `GITHUB_REPOSITORY`.
 
 ## How to check it
 
@@ -108,7 +115,14 @@ them by hand on 2026-11-22. This check compares the fields of this family with t
   the last one ("re-tendered vide TE2008000790"), because it has no "Tender No." before it.
 
 The PDFs, the site's list of 1,246 orders and the script of this check are in the bucket:
-`from-box/cci/samples-2026-12-11/` (44 files). Run it again with `python -I gt_eval.py <folder>` after the backfill.
+`from-box/cci/samples-2026-12-11/` (44 files).
+
+The same check on the full data of `cci-data` (2026-12-11, after OCR and a refresh of the fields):
+
+- All 28 ids are stored, and all 28 have text. The text of #1 and #2 comes from OCR.
+- All 28 cite 3(3)(d), and all 28 say "bid rigging" or "cartel".
+- 27 of 28 have parties. #1 (`Suo Moto 02/2011`) has none: it is a case that the CCI started itself, so it has no informant.
+- `tender_ids` and `tender_refs` have 19 of the 20 tender numbers (as before).
 
 ## Decisions
 
@@ -126,12 +140,15 @@ The PDFs, the site's list of 1,246 orders and the script of this check are in th
 7. **GitHub mode in a private repo** (trideep, 2026-12-11): the hub cannot store records for a family that it does not know.
    The records and the text go to the private repo `insightLegion/cci-data`, not to this repo. The text is a copy of CCI
    material, and the records name private persons who gave information.
-8. **No PDFs in git, and nothing on the box.** The PDFs are 1,420 MB, more than the repo limit. They stay on the site: each
-   record keeps the address, size and sha256. The crawl and the OCR run on GitHub's runners. The scans are kept in the
-   runner's temp folder only until the OCR step. In pool mode the PDFs and the text go to the bucket.
+8. **The PDFs are GitHub release assets, not files in git** (trideep, 2026-12-11: "pdfs kept in github new repo if possible
+   for free storage"). The PDFs are about 1,450 MB, more than the size that a repo should have. Release assets of the private
+   repo `insightLegion/cci-pdfs` hold them at no cost and outside git. Each file can be up to 2 GB. Nothing is kept on the box.
+   The crawl and the OCR run on GitHub's runners. In pool mode the PDFs and the text go to the bucket.
 9. **No home addresses.** In a case on information, "In Re:" is followed by the informant's name and address. The subject
    stops before the first party name. The task clears `in_re` when it holds "Informant", "Opposite Party", a PIN code, "S/o"
    or "R/o" (lab rule 3). `parties` has names only. The test pages use made-up names and addresses for private persons.
+   **Decision (trideep, 2026-12-11):** the names of private persons who gave information stay in `parties`, in each copy of
+   the data. The public orders print these names.
 10. **The party names are best effort.** The layout of page 1 changed over the years. The tests use page 1 of 18 orders
     (2009 to 2026, two of them from OCR text). Some 2010 orders print no role words: they get no parties. Some names come out cut (for example "The Secretary, Ministry of Electronics and Information"). A subject
     can stop at a blank line in the PDF (1 of the 38 pilot orders). A name match is an indicator only: link firms on CIN,
@@ -143,13 +160,12 @@ The PDFs, the site's list of 1,246 orders and the script of this check are in th
 
 - The family is not on scrape.s1d.me. The setup workflow and a pool pilot did not run.
 - The repo `s1d-labs/cci` does not exist. The code is in `insightLegion/cci.gov.in-orders`.
-- Only 5 of 204 months are read (38 of 1,246 orders). The pilot read 38 orders in 2 min 42 s. At that speed all orders take
-  about 90 minutes, plus the time for the 23 files larger than 10 MB.
+- The pool did not read the orders. The `crawl` workflow of `cci-data` read all 204 months (1,246 orders) on 2026-12-11, and
+  OCR read the 215 scans. The `mirror` workflow of `cci-pdfs` copies the PDFs.
 - No penalty amounts. The penalty tables change layout from order to order.
 - No combination orders, press releases or Hindi orders.
 - No links of the firms to MCA records (CIN, DIN).
 - No weekly round for the pool (as `ROUND` in ppp-india).
-- The check against the overseer note used PDFs on the box, not a full backfill. Do it again after the backfill.
 
 ## Put the family on the hub (steps for trideep)
 
