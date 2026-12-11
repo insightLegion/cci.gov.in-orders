@@ -34,7 +34,7 @@ read access before a second download of the PDFs is a problem.
   | `order_date`, `main_order_date` | list | Dates as YYYY-MM-DD. |
   | `files[]` | list and PDF | `title`, `url`, `size_kb` from the list. `bytes`, `sha256`, `last_modified`, `pages`, `text_chars` and `ocr_needed` from the PDF. `error` if pypdf cannot read the PDF. `stored` is the bucket key (pool mode only). `ocr_pages`, `ocr_chars`, `ocr_engine` after OCR; `ocr_error` if OCR failed. |
   | `in_re` | text | The subject after "In Re:" in suo motu and reference cases. It is empty in cases on information. |
-  | `parties[]` | text | `role` (`Informant`, `OP-1`, `OP-2`, ...) and `name`, as page 1 prints them. |
+  | `parties[]` | text | `role` (`Informant`, `OP-1`, `OP-2`, ...) and `name`, as page 1 prints them. A "Complainant" in a case from the MRTP Commission is an `Informant`. |
   | `provisions` | text | How often the order cites 3(1), 3(3)(a) to (d), 3(4), 4(1) and 4(2)(a) to (e). 3(3)(d) is bid rigging. |
   | `bid_rigging_mentions` | text | How often the text says "bid rigging", "collusive bid" or "cover bid". |
   | `cartel_mentions` | text | How often the text says "cartel". |
@@ -129,8 +129,8 @@ The PDFs, the site's list of 1,246 orders and the script of this check are in th
 9. **No home addresses.** In a case on information, "In Re:" is followed by the informant's name and address. The subject
    stops before the first party name. The task clears `in_re` when it holds "Informant", "Opposite Party", a PIN code, "S/o"
    or "R/o" (lab rule 3). `parties` has names only. The test pages use made-up names and addresses for private persons.
-10. **The party names are best effort.** The layout of page 1 changed over the years. The tests use page 1 of 15 orders
-    (2012 to 2026). Some names come out cut (for example "The Secretary, Ministry of Electronics and Information"). A subject
+10. **The party names are best effort.** The layout of page 1 changed over the years. The tests use page 1 of 18 orders
+    (2009 to 2026, two of them from OCR text). Some 2010 orders print no role words: they get no parties. Some names come out cut (for example "The Secretary, Ministry of Electronics and Information"). A subject
     can stop at a blank line in the PDF (1 of the 38 pilot orders). A name match is an indicator only: link firms on CIN,
     GSTIN, PAN, LLPIN or DIN (lab rule 7).
 11. **The weekly refresh is in the `crawl` workflow of `cci-data`.** The `setup` workflow has no schedule: the pool starts
