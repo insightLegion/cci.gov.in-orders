@@ -3,10 +3,11 @@
 One queue item = one month of order dates. The task asks the orders list for that month (the same JSON call the page makes),
 downloads each order PDF, reads its text with pypdf and stores one record per order: the site's own fields, plus fields read
 from the text (the "In Re" subject, the parties named on page 1, the sections of the Act cited, how often the order says
-"bid rigging" or "cartel", and GePNIC / GeM tender ids). A scan (no text layer) gets `ocr_needed` (OCR is off for now).
+"bid rigging" or "cartel", and GePNIC / GeM tender ids). A scan (no text layer) gets `ocr_needed`; ocr.py reads it.
 
   python crawl.py                      pool task: the hub gives the months; PDFs and their text go to the family's bucket
-  python crawl.py --github [YYYY-MM…]  no hub: records go to data/antitrust-orders/<year>.jsonl (no PDFs and no text in git)
+  python crawl.py --github [YYYY-MM…]  no hub: records to $CCI_DATA/antitrust-orders/<year>.jsonl, text to $CCI_DATA/text/,
+                                       scans to $CCI_SCANS (a runner folder, for ocr.py); no PDFs in git
   python crawl.py --local [YYYY-MM…]   no hub: records to stdout
 """
 import gzip
@@ -33,7 +34,8 @@ SITE = os.environ.get("SITE", "https://www.cci.gov.in")
 PROJECT = os.environ.get("SCRAPE_POOL_PROJECT", "cci-antitrust-orders")
 DEADLINE = time.time() + float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600 - 120
 UA = "s1d-labs scraper (https://github.com/s1d-labs)"
-DATA = Path(__file__).parent / "data" / "antitrust-orders"
+ROOT = Path(os.environ.get("CCI_DATA") or Path(__file__).parent / "data")    # GitHub mode: the private data repo
+DATA = ROOT / "antitrust-orders"
 COLUMNS = ["DT_RowIndex", "case_no", "description", "type", "main_order_date", "order_date", "files"]   # the page's table
 logging.getLogger("pypdf").setLevel(logging.ERROR)      # these PDFs make pypdf warn about every repeated /MediaBox
 
@@ -185,8 +187,29 @@ def list_month(hub, s, month):
     return rows
 
 
-def read_order(hub, s, rec, upload):
-    """Download the order's PDFs and add what their text shows to `rec`. False when a PDF did not load."""
+def to_bucket(hub, f, name, body, text):
+    """Pool mode: the PDF to the family bucket (pdf/ or ocr-needed/), its text to text/."""
+    up = [(f"{'ocr-needed' if f['ocr_needed'] else 'pdf'}/{name}", body, "application/pdf")]
+    if text.strip():
+        up.append((f"text/{name}.txt.gz", gzip.compress(text.encode()), "application/gzip"))
+    f["stored"] = hub.upload_many(up)[0]["key"]
+
+
+def to_files(root, scans=None):
+    """GitHub mode: the text to <root>/text/<name>.txt.gz; the PDF of a scan to the folder `scans` (for ocr.py)."""
+    def store(hub, f, name, body, text):
+        if text.strip():
+            (root / "text").mkdir(parents=True, exist_ok=True)
+            (root / "text" / f"{name}.txt.gz").write_bytes(gzip.compress(text.encode(), mtime=0))   # same text, same bytes
+        if scans and f["ocr_needed"]:
+            Path(scans).mkdir(parents=True, exist_ok=True)
+            (Path(scans) / name).write_bytes(body)
+    return store
+
+
+def read_order(hub, s, rec, store=None):
+    """Download the order's PDFs and add what their text shows to `rec`; `store` keeps the PDF and the text. False when a
+    PDF did not load."""
     texts = []
     for f in rec["files"]:
         r = timed_get(hub, s, f["url"], timeout=300)    # the biggest PDF is 88 MB (a scan)
@@ -205,18 +228,15 @@ def read_order(hub, s, rec, upload):
         chars = len(text.strip())
         f.update(bytes=len(body), sha256=hashlib.sha256(body).hexdigest(), last_modified=r.headers.get("Last-Modified"),
                  text_chars=chars, ocr_needed=bool(f["pages"]) and chars < 200 * f["pages"])   # text pages hold ~2,000 chars
-        if upload:
-            up = [(f"{'ocr-needed' if f['ocr_needed'] else 'pdf'}/{name}", body, "application/pdf")]
-            if chars:
-                up.append((f"text/{name}.txt.gz", gzip.compress(text.encode()), "application/gzip"))
-            f["stored"] = hub.upload_many(up)[0]["key"]
+        if store:
+            store(hub, f, name, body, text)
         texts.append(text)
         time.sleep(max(0.5, hub.settings.get("delay_ms", 0) / 1000))
     rec.update(derive("\n".join(texts), texts[0] if texts else ""))
     return True
 
 
-def run(hub, upload):
+def run(hub, store=None):
     """Claim months, read their orders, store one record per order, until the queue is empty or the time is up."""
     s = requests.Session()
     s.headers["User-Agent"] = UA
@@ -237,7 +257,7 @@ def run(hub, upload):
             n = 0
             for row in rows:
                 rid, rec = parse_row(row)
-                if not read_order(hub, s, rec, upload):
+                if not read_order(hub, s, rec, store):
                     break
                 hub.record(rid, rec)
                 n += 1
@@ -279,11 +299,11 @@ def months_to_read(args, root=DATA):
 
 
 def github(months):
-    """Run the task on these months without the hub and fold the records into data/. Exit code 1 when a month failed."""
+    """Run the task on these months without the hub and fold the records into $CCI_DATA. Exit code 1 when a month failed."""
     with tempfile.TemporaryFile("w+", encoding="utf-8") as out:
         hub = LocalHub(PROJECT, delay_ms=3000, items=[{"key": m, "payload": {"month": m}} for m in months], out=out)
         try:
-            run(hub, upload=False)
+            run(hub, to_files(ROOT, os.environ.get("CCI_SCANS")))
         finally:                                        # keep what was read, also when the time ran out or a signal came
             out.seek(0)
             merge([json.loads(line)["data"] for line in out], hub.done)
@@ -295,7 +315,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--github"]:
         sys.exit(github(months_to_read(sys.argv[2:])))
     elif sys.argv[1:2] == ["--local"]:
-        run(LocalHub(PROJECT, delay_ms=3000, items=[{"key": m, "payload": {"month": m}} for m in sys.argv[2:] or MONTHS[-1:]]), False)
+        run(LocalHub(PROJECT, delay_ms=3000, items=[{"key": m, "payload": {"month": m}} for m in sys.argv[2:] or MONTHS[-1:]]))
     else:
         run(HubClient(PROJECT, job_index=int(os.environ.get("SCRAPE_JOB_INDEX", "0")),
-                      total_jobs=int(os.environ.get("SCRAPE_TOTAL_JOBS", "1"))), upload=True)
+                      total_jobs=int(os.environ.get("SCRAPE_TOTAL_JOBS", "1"))), to_bucket)

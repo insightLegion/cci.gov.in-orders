@@ -1,4 +1,5 @@
 """Parsing tests on saved answers and text excerpts of real orders: fast, no network."""
+import gzip
 import json
 from pathlib import Path
 
@@ -153,9 +154,9 @@ def test_list_call_renews_the_token_and_refuses_html():
 def test_a_missing_pdf_keeps_the_order():
     url = "https://www.cci.gov.in/images/antitrustorder/en/gone.pdf"
     rec = {"files": [{"title": "Order", "url": url, "size_kb": 1.0}]}
-    assert crawl.read_order(crawl.LocalHub(delay_ms=0), Site(gets={url: Answer(404)}), rec, upload=False)
+    assert crawl.read_order(crawl.LocalHub(delay_ms=0), Site(gets={url: Answer(404)}), rec)
     assert rec["files"][0]["error"] == "HTTP 404" and rec["parties"] == [] and rec["in_re"] is None
-    assert not crawl.read_order(crawl.LocalHub(delay_ms=0), Site(gets={url: Answer(503)}), rec, upload=False)   # retry later
+    assert not crawl.read_order(crawl.LocalHub(delay_ms=0), Site(gets={url: Answer(503)}), rec)   # retry later
 
 
 def test_merge_replaces_by_id_and_keeps_months(tmp_path):
@@ -168,3 +169,31 @@ def test_merge_replaces_by_id_and_keeps_months(tmp_path):
     assert (tmp_path / "months-done.txt").read_text().split() == ["2024-01", "2025-12"]
     todo = crawl.months_to_read([], root=tmp_path)
     assert "2025-12" not in todo and "2025-11" in todo and todo[:2] == crawl.MONTHS[-1:-3:-1]
+
+
+def test_github_mode_keeps_text_and_scans(tmp_path):
+    store = crawl.to_files(tmp_path / "data", scans=tmp_path / "scans")
+    store(None, {"ocr_needed": False}, "a.pdf", b"%PDF-a", "Order text")
+    store(None, {"ocr_needed": True}, "b.pdf", b"%PDF-b", "  ")           # a scan: no text file, the PDF for ocr.py
+    assert gzip.decompress((tmp_path / "data/text/a.pdf.txt.gz").read_bytes()) == b"Order text"
+    assert not (tmp_path / "data/text/b.pdf.txt.gz").exists() and (tmp_path / "scans/b.pdf").read_bytes() == b"%PDF-b"
+    assert not (tmp_path / "scans/a.pdf").exists()
+
+
+def test_ocr_text_replaces_the_scan_text(tmp_path):
+    import ocr
+    url = "https://www.cci.gov.in/images/antitrustorder/en/"
+    rec = {"id": 5, "order_date": "2011-02-21", "files": [{"url": url + "scan.pdf", "ocr_needed": True},
+                                                          {"url": url + "text.pdf", "ocr_needed": False}]}
+    crawl.merge([rec], [], root=tmp_path / "antitrust-orders")
+    (tmp_path / "text").mkdir()
+    (tmp_path / "text/text.pdf.txt.gz").write_bytes(gzip.compress(b"a cartel"))
+    assert [(r["id"], i) for r, i in ocr.todo(tmp_path)] == [(5, [0])]        # the scan has no OCR text yet
+    (tmp_path / "ocr").mkdir()
+    (tmp_path / "ocr/scan.pdf.txt.gz").write_bytes(gzip.compress(b"bid rigging under Section 3(3)(d)"))
+    assert [(r["id"], i) for r, i in ocr.todo(tmp_path)] == [(5, [])]         # OCR text that the record does not show yet
+    r = ocr.refresh(tmp_path, ocr.todo(tmp_path)[0][0], "tesseract 5")
+    assert r["provisions"] == {"3(3)(d)": 1} and r["bid_rigging_mentions"] == 1 and r["cartel_mentions"] == 1
+    assert r["files"][0]["ocr_chars"] == 33 and r["files"][0]["ocr_engine"] == "tesseract 5" and "ocr_chars" not in r["files"][1]
+    crawl.merge([r], [], root=tmp_path / "antitrust-orders")
+    assert ocr.todo(tmp_path) == []
