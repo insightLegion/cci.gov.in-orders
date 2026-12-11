@@ -32,7 +32,7 @@ read access before a second download of the PDFs is a problem.
   | `id`, `lang`, `case_no`, `type`, `description`, `antitrust_categories_id` | list | The site's fields, with the HTML removed. `type` tells how the case started. `description` gives the parties or the subject. |
   | `section` | list | The section of the order: 26(1), 26(2), 26(6), 27, 33, 48A, or "Other Orders". |
   | `order_date`, `main_order_date` | list | Dates as YYYY-MM-DD. |
-  | `files[]` | list and PDF | `title`, `url`, `size_kb` from the list. `bytes`, `sha256`, `last_modified`, `pages`, `text_chars` and `ocr_needed` from the PDF. `error` if pypdf cannot read the PDF. `stored` is the bucket key (pool mode only). |
+  | `files[]` | list and PDF | `title`, `url`, `size_kb` from the list. `bytes`, `sha256`, `last_modified`, `pages`, `text_chars` and `ocr_needed` from the PDF. `error` if pypdf cannot read the PDF. `stored` is the bucket key (pool mode only). `ocr_pages`, `ocr_chars`, `ocr_engine` after OCR; `ocr_error` if OCR failed. |
   | `in_re` | text | The subject after "In Re:" in suo motu and reference cases. It is empty in cases on information. |
   | `parties[]` | text | `role` (`Informant`, `OP-1`, `OP-2`, ...) and `name`, as page 1 prints them. |
   | `provisions` | text | How often the order cites 3(1), 3(3)(a) to (d), 3(4), 4(1) and 4(2)(a) to (e). 3(3)(d) is bid rigging. |
@@ -52,24 +52,27 @@ read access before a second download of the PDFs is a problem.
 |---|---|---|---|
 | `cci-antitrust-orders` | `crawl` (`crawl.py`) | www.cci.gov.in | 204 items: one for each month from 2010-01 to 2026-12, newest first |
 
-`crawl.py` has three modes:
+`crawl.py` has three modes, and `ocr.py` reads the scans:
 
 - `python crawl.py`: the pool task. The hub gives the months. The PDFs go to the family bucket under `pdf/` (or `ocr-needed/`
   for scans), and their text under `text/`.
-- `python crawl.py --github [YYYY-MM ...]`: no hub. The records go to `data/antitrust-orders/<year>.jsonl`. With no months, it
-  reads every month not in `months-done.txt`, and the last two months again.
+- `python crawl.py --github [YYYY-MM ...]`: no hub. The records go to `$CCI_DATA/antitrust-orders/<year>.jsonl` (default
+  `data/`, which git ignores), the PDF text to `$CCI_DATA/text/`, and the scans to `$CCI_SCANS`. With no months, it reads
+  every month not in `months-done.txt`, and the last two months again.
 - `python crawl.py --local [YYYY-MM ...]`: no hub. The records go to stdout.
+- `python ocr.py [--max-minutes N]`: GitHub mode only. It reads each scan with tesseract (`apt install tesseract-ocr
+  poppler-utils`), writes the text to `$CCI_DATA/ocr/`, and reads the order's fields again from that text.
 
-## Data in this repo (GitHub mode)
+## Data (GitHub mode, private repo)
 
-The family is not on scrape.s1d.me yet. Until it is, the records go to git:
+The family is not on scrape.s1d.me yet. Until it is, the data goes to the private repo `insightLegion/cci-data`:
 
-- `data/antitrust-orders/<year>.jsonl`: one order on each line, sorted by `id`.
-- `data/antitrust-orders/months-done.txt`: the months that the task read in full.
-- The `data` workflow (`.github/workflows/data.yml`) runs each Monday and by hand. It commits `data/`.
-- Size: about 1 KB for each order. All 1,246 orders give about 1.3 MB. The limit of a GitHub repo is about 1 GB.
-- Now: a pilot of 5 months (2022-04, 2026-04, 2026-07, 2026-08, 2026-09): 38 orders, 0 months failed. 33 orders have
-  parties (183 names). The 5 orders without parties are Section 26(1) orders. The data is from the last parser.
+- `antitrust-orders/<year>.jsonl` (one order on each line), `months-done.txt`, `text/` (the PDF text) and `ocr/` (the OCR text).
+- The `crawl` workflow of that repo runs each Monday and by hand. It takes the code from the branch `code` of the same repo.
+  One job reads the orders and then does the OCR. Details: the README of `cci-data`.
+- To change the code there: `git push data main:code` from `~/work/cci` (remote `data` = `insightLegion/cci-data`).
+- Size: about 1 KB of record and 12 KB of gzipped text for each order. The limit of a GitHub repo is about 1 GB.
+- This repo (the code) has no data. The box keeps only a sparse clone of `cci-data` without the text (`~/work/cci-data`).
 
 ## How to check it
 
@@ -114,12 +117,15 @@ The PDFs, the site's list of 1,246 orders and the script of this check are in th
    60 calls a minute that all visitors share. A failed list call makes the task wait 60 s.
 4. **No proxy.** The site answers from abroad. If GitHub's runners cannot reach it, set `proxy="IN"` in `family.py`.
 5. **The health check reads `robots.txt`.** It is a static file, so the check does not use the list call's limit.
-6. **pypdf reads the PDFs on the runner** (decision 2026-11-11). A scan gets `ocr_needed`. OCR is off for now.
-7. **GitHub mode** (trideep, 2026-12-11): the hub cannot store records for a family that it does not know. So the records go
-   to `data/` in the repo.
-8. **No PDFs and no order text in git.** The PDFs are 1,420 MB, more than the repo limit. The CCI copyright policy asks for
-   permission before a copy of its material. The lab checklist keeps documents out of git. In pool mode the PDFs and the text go
-   to the bucket. To put the text in git, add `rec["text"] = ...` in `read_order` (trideep's decision).
+6. **pypdf reads the PDFs on the runner** (decision 2026-11-11). A PDF with less than 200 characters for each page gets
+   `ocr_needed`. `ocr.py` reads it with tesseract on the GitHub runner (trideep, 2026-12-11): English, 300 dpi, grey, one
+   page on each CPU. The fields of the order come again from the OCR text.
+7. **GitHub mode in a private repo** (trideep, 2026-12-11): the hub cannot store records for a family that it does not know.
+   The records and the text go to the private repo `insightLegion/cci-data`, not to this repo. The text is a copy of CCI
+   material, and the records name private persons who gave information.
+8. **No PDFs in git, and nothing on the box.** The PDFs are 1,420 MB, more than the repo limit. They stay on the site: each
+   record keeps the address, size and sha256. The crawl and the OCR run on GitHub's runners. The scans are kept in the
+   runner's temp folder only until the OCR step. In pool mode the PDFs and the text go to the bucket.
 9. **No home addresses.** In a case on information, "In Re:" is followed by the informant's name and address. The subject
    stops before the first party name. The task clears `in_re` when it holds "Informant", "Opposite Party", a PIN code, "S/o"
    or "R/o" (lab rule 3). `parties` has names only. The test pages use made-up names and addresses for private persons.
@@ -127,8 +133,8 @@ The PDFs, the site's list of 1,246 orders and the script of this check are in th
     (2012 to 2026). Some names come out cut (for example "The Secretary, Ministry of Electronics and Information"). A subject
     can stop at a blank line in the PDF (1 of the 38 pilot orders). A name match is an indicator only: link firms on CIN,
     GSTIN, PAN, LLPIN or DIN (lab rule 7).
-11. **The weekly refresh is in the `data` workflow.** The `setup` workflow has no schedule: the pool starts only when trideep
-    runs it.
+11. **The weekly refresh is in the `crawl` workflow of `cci-data`.** The `setup` workflow has no schedule: the pool starts
+    only when trideep runs it.
 
 ## What is not done
 
@@ -137,7 +143,6 @@ The PDFs, the site's list of 1,246 orders and the script of this check are in th
 - The `data` workflow did not run on GitHub. It is not known if cci.gov.in answers GitHub's runners.
 - Only 5 of 204 months are read (38 of 1,246 orders). The pilot read 38 orders in 2 min 42 s. At that speed all orders take
   about 90 minutes, plus the time for the 23 files larger than 10 MB.
-- No OCR of the scans (many orders of 2010 and 2011).
 - No penalty amounts. The penalty tables change layout from order to order.
 - No combination orders, press releases or Hindi orders.
 - No links of the firms to MCA records (CIN, DIN).
@@ -161,5 +166,6 @@ The PDFs, the site's list of 1,246 orders and the script of this check are in th
    If `scrape.json` has a conflict, keep this repo's file: `git checkout --theirs scrape.json`, `git add scrape.json`,
    `git rebase --continue`.
 3. Look at the `check` workflow. It also shows if GitHub's runners reach cci.gov.in.
-4. For the data in git: run Actions, `data`, "Run workflow" with no months. Or wait for Monday.
+4. In `.github/workflows/crawl.yml` of `cci-data`, change the code checkout to `repository: s1d-labs/cci`, `ref: main`.
+   A checkout of a public repo needs no token.
 5. For the pool (later): run Actions, `setup`, "Run workflow". Then look at the project on scrape.s1d.me.
