@@ -39,6 +39,7 @@ read access before a second download of the PDFs is a problem.
   | `bid_rigging_mentions` | text | How often the text says "bid rigging", "collusive bid" or "cover bid". |
   | `cartel_mentions` | text | How often the text says "cartel". |
   | `tender_ids` | text | GePNIC tender ids, for example `2018_AGRUP_210583_1`. |
+  | `tender_refs` | text | Tender numbers after "Tender No.", "Tender Notice No.", "Tender Enquiry No." or "NIT No.", as the order prints them (IREPS, PSU and NIT numbers). |
   | `gem_bids` | text | GeM bid numbers, for example `GEM/2024/B/4693332`. |
   | `cease_and_desist` | text | The order says "cease and desist". |
 
@@ -67,7 +68,8 @@ The family is not on scrape.s1d.me yet. Until it is, the records go to git:
 - `data/antitrust-orders/months-done.txt`: the months that the task read in full.
 - The `data` workflow (`.github/workflows/data.yml`) runs each Monday and by hand. It commits `data/`.
 - Size: about 1 KB for each order. All 1,246 orders give about 1.3 MB. The limit of a GitHub repo is about 1 GB.
-- Now: a pilot of 5 months (2022-04, 2026-04, 2026-07, 2026-08, 2026-09): 38 orders, 0 months failed.
+- Now: a pilot of 5 months (2022-04, 2026-04, 2026-07, 2026-08, 2026-09): 38 orders, 0 months failed. 33 orders have
+  parties (183 names). The 5 orders without parties are Section 26(1) orders. The data is from the last parser.
 
 ## How to check it
 
@@ -85,7 +87,19 @@ Then, in `~/work/cci`:
 3. Read `.scrape-check/records.jsonl`.
 4. Read one month without the hub: `~/.venvs/cci/bin/python crawl.py --local 2026-09`.
 
-On 2026-12-11 the check said OK: 0 failed, 0 warnings, 24 orders, the same 24 ids on the rerun.
+On 2026-12-11 the check said OK with the last code: 0 failed, 0 warnings, 24 orders, the same 24 ids on the rerun.
+
+## Check against known cases (2026-12-11)
+
+The overseer note `research/bet3-bid-screens/ground-truth.md` lists 27 CCI final orders on bid rigging. A person checked
+them by hand on 2026-11-22. This check compares the fields of this family with that list:
+
+- All 27 orders are on the site, as 28 order ids (one order has two ids). All are Section 27 orders.
+- The parser read the text of 26 of the 28 ids. It did not read two orders: #1 is a scan (82 pages, no text), and the check
+  did not download the PDF of #2 (53,027 KB).
+- All 26 cite 3(3)(d), all 26 say "bid rigging" or "cartel", and all 26 have parties.
+- The note gives 20 tender numbers for 11 orders. `tender_ids` and `tender_refs` have 19 of them. The parser does not find
+  the last one ("re-tendered vide TE2008000790"), because it has no "Tender No." before it.
 
 ## Decisions
 
@@ -103,11 +117,13 @@ On 2026-12-11 the check said OK: 0 failed, 0 warnings, 24 orders, the same 24 id
 8. **No PDFs and no order text in git.** The PDFs are 1,420 MB, more than the repo limit. The CCI copyright policy asks for
    permission before a copy of its material. The lab checklist keeps documents out of git. In pool mode the PDFs and the text go
    to the bucket. To put the text in git, add `rec["text"] = ...` in `read_order` (trideep's decision).
-9. **No home addresses.** In a case on information, "In Re:" is followed by the informant's name and address. Then `in_re`
-   stays empty: the task clears it when it holds a party name, a PIN code, "S/o" or "R/o" (lab rule 3). `parties` has names only.
-10. **The party names are best effort.** The layout of page 1 changed over the years. The tests cover 7 layouts (2012 to 2026).
-    Some names come out cut or as a title ("The Secretary"). A name match is an indicator only: link firms on CIN, GSTIN, PAN,
-    LLPIN or DIN (lab rule 7).
+9. **No home addresses.** In a case on information, "In Re:" is followed by the informant's name and address. The subject
+   stops before the first party name. The task clears `in_re` when it holds "Informant", "Opposite Party", a PIN code, "S/o"
+   or "R/o" (lab rule 3). `parties` has names only. The test pages use made-up names and addresses for private persons.
+10. **The party names are best effort.** The layout of page 1 changed over the years. The tests use page 1 of 15 orders
+    (2012 to 2026). Some names come out cut (for example "The Secretary, Ministry of Electronics and Information"). A subject
+    can stop at a blank line in the PDF (1 of the 38 pilot orders). A name match is an indicator only: link firms on CIN,
+    GSTIN, PAN, LLPIN or DIN (lab rule 7).
 11. **The weekly refresh is in the `data` workflow.** The `setup` workflow has no schedule: the pool starts only when trideep
     runs it.
 
@@ -123,7 +139,7 @@ On 2026-12-11 the check said OK: 0 failed, 0 warnings, 24 orders, the same 24 id
 - No combination orders, press releases or Hindi orders.
 - No links of the firms to MCA records (CIN, DIN).
 - No weekly round for the pool (as `ROUND` in ppp-india).
-- No check of the data against the 27 orders in the overseer note. Do it after the backfill.
+- The check against the overseer note used PDFs on the box, not a full backfill. Do it again after the backfill.
 
 ## Put the family on the hub (steps for trideep)
 
