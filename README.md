@@ -1,5 +1,7 @@
 # cci: antitrust orders of the Competition Commission of India
 
+> **Moved on 2026-12-12.** This repo gets no more updates and its workflows are off. The code is in `s1d-labs/cci`. The data is in `ws_trideep` (schema `cci`) and the PDFs in trideep's bucket (`from-box/cci/pdfs/`). New orders go to the hub project `cci-antitrust-orders`.
+
 This family collects the antitrust orders of the Competition Commission of India (CCI) from
 <https://www.cci.gov.in/antitrust/orders> (catalogue id D06). For each order it keeps the site's own fields and the facts that
 the order text shows: the parties, the subject, the sections of the Competition Act, 2002, how often the order says "bid rigging"
